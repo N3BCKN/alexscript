@@ -9,6 +9,7 @@ require_relative './socket'
 require_relative './http'
 require_relative './digest'
 require_relative './secure_random'
+require_relative './podpis'
 require_relative './obietnica' 
 require_relative './wyrazenie'
 
@@ -25,6 +26,7 @@ module AlexScript
       HttpLibrary.register
       DigestLibrary.register
       SecureRandomLibrary.register
+      PodpisLibrary.register
 
       # Obietnica — always available, part of the async core.
       # register the class definition once at startup; Environment.new picks
@@ -73,6 +75,10 @@ module AlexScript
  
       Utils::NativeClassRegistry.register_library('securerandom') do |env|
         Utils::NativeClassRegistry.register_into_env('SecureRandom', env)
+      end
+
+      Utils::NativeClassRegistry.register_library('podpis') do |env|
+        Utils::NativeClassRegistry.register_into_env('Podpis', env)
       end
     end
   end
