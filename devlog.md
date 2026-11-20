@@ -154,3 +154,7 @@ first fully working version with basic structures:
 - fix `require 'readline'` in the REPL. Ruby 4.0 no longer resolves it under `bundle exec`, so `alexscript --version` crashed inside the container while working fine when run directly. Replaced with `reline`, which ships with Ruby and is what IRB uses.
 - fix `redline` in the Gemfile — a typo for `reline`, pulling in an unrelated gem that was never used.
 - move `byebug` and `rubocop` to the development group;
+
+### 0.10.28
+
+- add openssl standard library - Podpis 
