@@ -158,3 +158,23 @@ first fully working version with basic structures:
 ### 0.10.28
 
 - add openssl standard library - Podpis 
+
+### 0.11.28
+
+- one `ImportManager` is now shared by every file a run loads. Each imported file used to get a fresh manager, so a file imported from two places was evaluated twice and an import cycle across files overflowed the stack instead of being reported. Cycles now raise `BladImportu: Cykliczny import: a.as -> b.as -> a.as`.
+- runtime support for the Magazyn package manager. `import("zubr")` resolves through the project's `magazyn.blokada.json` (vendored `./magazyn/` first, then the cache in `~/.alexscript/magazyn`), and `import("zubr/middleware")` loads a file next to the package's entry file. Order: native library, explicit path (`./`, `../`, `/`), package, then the old bare-name file lookup, so existing programs keep working. The interpreter never touches the network; a missing package asks for `magazyn instaluj`.
+- importing a package that would overwrite a name already defined in the importing file is a `BladImportu`; the same through a path import is a warning for now and becomes an error in 1.0.
+- top-level modules record the package that created them. A package reopening another package's module is a `BladImportu`; the project reopening a package's module works but prints a warning.
+- add `Digest.scrypt(dane, sol, n, r, p, dlugosc)` (memory-hard hash, used as Welfe's proof of work), `napis.liczba(baza)` returning an integer in base 2–36 or `nic`, and `n.szesnastkowo(szerokosc)` padding to a fixed width.
+- `Podpis` verifies Ed25519 strictly: small-order public keys and R values and non-canonical encodings are rejected, and S < L is checked independently of OpenSSL. OpenSSL alone accepts R = identity, S = 0 under the identity key for any message. Parsed public keys are cached (DER parsing cost more than verifying).
+- method calls on literals bind at the tightest level, as documented: `"abc".dlg() == 3` used to be a syntax error and `1 + [1, 2].dlg()` was parsed as `(1 + [1, 2]).dlg()`.
+- `rzuc Klasa.nowy(...)` runs the constructor, so custom exception fields survive; it used to build the instance with only the message. The default message is now `Błąd`, as documented.
+- a lambda whose body is a single index expression (`fn(p) { p[0] }`) returns that value instead of `nic`.
+- `dla x w lista` binds `x` in the loop's own scope. It used to assign through the scope chain, overwriting a same-named variable outside — even in the program that imported the module running the loop.
+- add `Plik.zapisz_atomowo(sciezka, tresc)` (temporary file, fsync, rename, directory fsync: readers see the old or the new content, never a torn file), `Plik.dopisz_trwale(sciezka, tresc)` (append + fsync) and `plik.synchronizuj()` on open files; `flush()` only empties Ruby's buffer.
+- programs receive their command-line arguments as the global constant `ARGUMENTY`. Everything after the `.as` file belongs to the program; options before it (`-t`, `--full`, …) still go to the interpreter.
+- add `Szyfr`: AES-256-GCM (`szyfruj`, `odszyfruj`; a wrong key and modified data fail the same way) and scrypt key derivation (`klucz_z_hasla`, `losowa_sol`).
+- add `napis.szesnastkowo()` (UTF-8 bytes as hex) and `napis.dlg_bajtow()` (length in bytes; `dlg()` counts characters).
+- `wyjscie(n)` ends the program with code n. The top-level `rescue Exception` used to catch it, print "Krytyczny błąd programu" and always exit with 1.
+- calls resolve lexically: the nearest scope that binds the name wins, variable or function. Variables used to be searched through the whole scope chain first, so a module calling its own `adres(...)` broke when the importing program had `niech adres = ...`.
+- `Http` responses decode the body with the charset from Content-Type (UTF-8 by default); it used to come back as raw bytes, so any string method on Polish text failed with an encoding error.
