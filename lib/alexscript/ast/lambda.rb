@@ -20,10 +20,14 @@ module AlexScript
         @async = async
         # cache implicit return check at parse time — avoids repeated computation at runtime
         stmt = body_statement.stmts[0]
+        # An index expression such as `fn(p) { p[0] }` parses as
+        # ObjectOrArrayAccessStmt; it used to be left out here, so such a
+        # lambda silently returned nic.
         @_implicit = body_statement.stmts.size == 1 &&
-                    (stmt.is_a?(ExpressionStmt) || 
-                      stmt.is_a?(FuncCallStmt) || 
-                      stmt.is_a?(MethodCallStmt))
+                    (stmt.is_a?(ExpressionStmt) ||
+                      stmt.is_a?(FuncCallStmt) ||
+                      stmt.is_a?(MethodCallStmt) ||
+                      stmt.is_a?(ObjectOrArrayAccessStmt))
 
         # Precompute param metadata; mirrors FuncDclr.
         params_arr = @params || []

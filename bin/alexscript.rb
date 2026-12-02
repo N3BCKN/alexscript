@@ -54,6 +54,8 @@ module AlexScript
     rescue StandardError => e
       alex_exception = Utils::ExceptionsTranslator.translate(e)
       display_error(alex_exception)
+    rescue SystemExit
+      raise # wyjscie(n) is a normal exit with code n, not a crash
     rescue Exception => e
       alex_exception = Utils::ExceptionsTranslator.translate(e, "Krytyczny błąd programu")
       display_error(alex_exception, true)
@@ -92,7 +94,13 @@ module AlexScript
     end
 
   def self.start_execution
-    opts = Slop.parse do |o|
+    # Everything after the program file belongs to the program (ARGUMENTY);
+    # only what comes before it is parsed as interpreter options.
+    indeks_pliku = ARGV.index { |a| a.end_with?('.as') }
+    argumenty_programu = indeks_pliku ? ARGV[(indeks_pliku + 1)..] : []
+    argumenty_interpretera = indeks_pliku ? ARGV[0..indeks_pliku] : ARGV.dup
+
+    opts = Slop.parse(argumenty_interpretera) do |o|
       o.bool '-v', '--version', 'print version and exit'
       o.bool '-h', '--help',    'print this help and exit'
       o.bool '-f', '--full', 'run in full mode'
@@ -113,12 +121,12 @@ module AlexScript
 
 
     # Switch to REPL when no arguments; exit cleanly when REPL loop ends.
-    if ARGV.empty?
+    if argumenty_interpretera.empty?
       Utils::Repl.new
       return
     end
 
-    filename = ARGV[0]
+    filename = opts.arguments.first || argumenty_interpretera.last
 
 
     # Restore user's working directory after our startup chdir to ALEXSCRIPT_ROOT.
@@ -135,7 +143,7 @@ module AlexScript
         raise Utils::AlexScriptError.new('BladImportu', "Plik '#{filename}' nie istnieje")
       end
     else
-      source = ARGV[0]
+      source = filename
     end
 
     start_time = Time.new if opts.time?
@@ -182,7 +190,9 @@ module AlexScript
 
     interpreter = Core::Interpreter.new
     interpreter.set_current_file(source_file) if source_file
-    wynik = interpreter.interpret_ast(ast)
+    srodowisko = Core::Environment.new
+    srodowisko.set_var('ARGUMENTY', argumenty_programu.map { |a| { type: :type_string, value: a } }, :type_array, true)
+    wynik = interpreter.interpret_ast(ast, srodowisko)
   
     if opts.time?
       end_time = Time.now

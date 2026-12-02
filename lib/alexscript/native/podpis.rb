@@ -42,6 +42,13 @@ module AlexScript
       ).freeze
       SECP256K1_HALF_ORDER = (SECP256K1_ORDER.to_i >> 1)
 
+      # Edwards25519 arithmetic, used only for the strict checks OpenSSL skips.
+      ED_P = 2**255 - 19
+      ED_L = 2**252 + 27742317777372353535851937790883648493
+      ED_D = (-121665 * 121666.pow(ED_P - 2, ED_P)) % ED_P
+      ED_SQRT_M1 = 2.pow((ED_P - 1) / 4, ED_P)
+      ED_ZERO = [0, 1].freeze
+
       BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
       ADDRESS_PAYLOAD_BYTES = 20
       ADDRESS_CHECKSUM_BYTES = 4
@@ -243,8 +250,21 @@ module AlexScript
         OpenSSL::PKey.read(ED25519_PKCS8_PREFIX + priv)
       end
 
+      # Parsing DER costs ~0.55 ms with OpenSSL 3 (the decoder tries several
+      # formats) while verifying costs ~0.1 ms, so parsed keys are cached.
+      # Bounded: the oldest half is dropped when the cache is full.
+      ED25519_CACHE_LIMIT = 20_000
+
       def self.ed25519_public_pkey(pub)
-        OpenSSL::PKey.read(ED25519_SPKI_PREFIX + pub)
+        @ed25519_cache ||= {}
+        klucz = @ed25519_cache[pub]
+        return klucz if klucz
+
+        klucz = OpenSSL::PKey.read(ED25519_SPKI_PREFIX + pub)
+        if @ed25519_cache.size >= ED25519_CACHE_LIMIT
+          @ed25519_cache.keys.first(ED25519_CACHE_LIMIT / 2).each { |k| @ed25519_cache.delete(k) }
+        end
+        @ed25519_cache[pub.dup.freeze] = klucz
       end
 
       def self.secp256k1_group
@@ -290,7 +310,10 @@ module AlexScript
 
       def self.valid_public_key?(algo, pub)
         case algo
-        when ED25519 then ed25519_public_pkey(pub)
+        when ED25519
+          return false if ed25519_maly_rzad_lub_niekanoniczny?(pub)
+
+          ed25519_public_pkey(pub)
         when SECP256K1 then secp256k1_public_pkey(pub)
         end
         true
@@ -323,6 +346,8 @@ module AlexScript
 
         case algo
         when ED25519
+          return false unless ed25519_scisle_poprawny?(pub_bytes, sig_bytes)
+
           ed25519_public_pkey(pub_bytes).verify(nil, sig_bytes, data)
         when SECP256K1
           r = OpenSSL::BN.new(sig_bytes[0, 32], 2)
@@ -335,6 +360,60 @@ module AlexScript
         end
       rescue OpenSSL::OpenSSLError, ArgumentError
         false
+      end
+
+      # ─── Strict Ed25519 ──────────────────────────────────
+      #
+      # OpenSSL already rejects S >= L, but accepts public keys and R values of
+      # small order: for the identity key, R = identity and S = 0 "verifies" any
+      # message. Strict mode rejects non-canonical encodings and every point P
+      # with [8]P = identity, and checks S < L itself, so the rules do not depend
+      # on the OpenSSL version.
+
+      def self.ed25519_scisle_poprawny?(pub, sig)
+        return false if ed25519_maly_rzad_lub_niekanoniczny?(pub)
+        return false if ed25519_maly_rzad_lub_niekanoniczny?(sig[0, 32])
+
+        sig[32, 32].reverse.unpack1('H*').to_i(16) < ED_L
+      end
+
+      def self.ed25519_maly_rzad_lub_niekanoniczny?(kodowanie)
+        punkt = ed25519_dekoduj(kodowanie)
+        return true if punkt.nil?
+
+        3.times { punkt = ed25519_dodaj(punkt, punkt) }
+        punkt == ED_ZERO
+      end
+
+      # RFC 8032 §5.1.3, returning nil for any non-canonical or invalid encoding.
+      def self.ed25519_dekoduj(kodowanie)
+        return nil unless kodowanie.bytesize == 32
+
+        bajty = kodowanie.bytes
+        znak = bajty[31] >> 7
+        bajty[31] &= 0x7f
+        y = bajty.reverse.pack('C*').unpack1('H*').to_i(16)
+        return nil if y >= ED_P
+
+        u = (y * y - 1) % ED_P
+        v = (ED_D * y * y + 1) % ED_P
+        x2 = u * v.pow(ED_P - 2, ED_P) % ED_P
+        x = x2.pow((ED_P + 3) / 8, ED_P)
+        x = x * ED_SQRT_M1 % ED_P unless (x * x - x2) % ED_P == 0
+        return nil unless (x * x - x2) % ED_P == 0
+        return nil if x.zero? && znak == 1
+
+        x = ED_P - x if (x & 1) != znak
+        [x, y]
+      end
+
+      def self.ed25519_dodaj(a, b)
+        x1, y1 = a
+        x2, y2 = b
+        t = ED_D * x1 * x2 * y1 * y2 % ED_P
+        x3 = (x1 * y2 + y1 * x2) * (1 + t).pow(ED_P - 2, ED_P) % ED_P
+        y3 = (y1 * y2 + x1 * x2) * (1 - t).pow(ED_P - 2, ED_P) % ED_P
+        [x3, y3]
       end
 
       # ─── Addresses ───────────────────────────────────────────

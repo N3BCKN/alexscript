@@ -34,7 +34,11 @@ module AlexScript
             parent_def && parent_def[:nested_modules] && parent_def[:nested_modules][@name]
           end
 
+        # Package that owns the file being evaluated (nil = the project itself).
+        biezaca_paczka = interpreter.import_manager.paczka_dla(interpreter.current_file)
+
         if existing_module_def
+          sprawdz_wlasciciela!(existing_module_def, biezaca_paczka) if @parent_module.nil?
           module_def = existing_module_def
           module_env = module_def[:module_env]
         else
@@ -44,7 +48,8 @@ module AlexScript
             functions: {},
             constants: {},
             nested_modules: {},
-            parent_module: @parent_module
+            parent_module: @parent_module,
+            wlasciciel: biezaca_paczka
           }
           module_env = env.new_env
           module_def[:module_env] = module_env
@@ -210,6 +215,23 @@ module AlexScript
         end
 
         module_def
+      end
+
+      # A Magazyn package may only reopen its own modules; the project may
+      # reopen a package's module, but gets a warning.
+      def sprawdz_wlasciciela!(module_def, biezaca_paczka)
+        wlasciciel = module_def[:wlasciciel]
+        return if wlasciciel == biezaca_paczka
+
+        opis_wlasciciela = wlasciciel ? "paczki '#{wlasciciel}'" : 'projektu'
+        if biezaca_paczka
+          raise Utils::AlexScriptError.new(
+            'BladImportu',
+            "Paczka '#{biezaca_paczka}' nie może otwierać modułu #{@name} należącego do #{opis_wlasciciela}",
+            @line
+          )
+        end
+        Utils::MagazynRuntime.ostrzez("projekt otwiera moduł #{@name} należący do #{opis_wlasciciela} (w linii #{@line})")
       end
 
       def pretty_print(level = 0)

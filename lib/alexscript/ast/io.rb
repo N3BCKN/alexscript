@@ -159,6 +159,8 @@ module AlexScript
         Utils::CallStackTracker.push(:import, display_path, interpreter.current_file, @line)
         begin
           imported_env = interpreter.import_manager.import_file(@file_path, interpreter.current_file, env)
+          paczka = interpreter.import_manager.paczka_srodowiska(imported_env)
+          Utils::MagazynRuntime.sprawdz_kolizje(env, imported_env, paczka, @file_path, @line)
           env.merge(imported_env) # merge imported env with parent env (main file which imports file)
         rescue Utils::AlexScriptError
           raise  # let the original error through — class, line and captured stack stay intact

@@ -105,12 +105,15 @@ module AlexScript
       # <primary> ::= <integer> | <float> | '(' <expr> ')' | <bool> | <string> | <identifier>
       # mandles basic expressions and parenthesized expressions
       def primary
-        return AST::Int.new(previous_token.lexeme.to_i, previous_token.line) if match(:tok_int)
-        return AST::Flt.new(previous_token.lexeme.to_f, previous_token.line) if match(:tok_float)
-        return AST::Bool.new(previous_token.lexeme, previous_token.line) if match(:tok_true) || match(:tok_false)
-        return parse_string_with_possible_interpolation if match(:tok_string)
-        return AST::Null.new(previous_token.line) if match(:tok_null)
-        return array_statement if match(:tok_lsquare)
+        # Method calls on literals bind here, at the tightest level, so that
+        # `"abc".dlg() == 3` and `1 + [1, 2].dlg()` parse as documented
+        # (previously the call was attached to the whole expression).
+        return postfix(AST::Int.new(previous_token.lexeme.to_i, previous_token.line)) if match(:tok_int)
+        return postfix(AST::Flt.new(previous_token.lexeme.to_f, previous_token.line)) if match(:tok_float)
+        return postfix(AST::Bool.new(previous_token.lexeme, previous_token.line)) if match(:tok_true) || match(:tok_false)
+        return postfix(parse_string_with_possible_interpolation) if match(:tok_string)
+        return postfix(AST::Null.new(previous_token.line)) if match(:tok_null)
+        return postfix(array_statement) if match(:tok_lsquare)
         return input_statement if match(:tok_input)
         return exists_check if match(:tok_exists) 
 
@@ -191,7 +194,7 @@ module AlexScript
         if match(:tok_lparen)
           expr = expression
           Utils.parse_error("Oczekiwano ')' po wyrazeniu", previous_token.line) unless match(:tok_rparen)
-          return AST::Grouping.new(expr, previous_token.line)
+          return postfix(AST::Grouping.new(expr, previous_token.line))
         end
 
         if match(:tok_super)
@@ -212,7 +215,7 @@ module AlexScript
           end
 
           expect(:tok_rcurly)
-          return AST::ObjectLiteral.new(pairs, previous_token.line)
+          return postfix(AST::ObjectLiteral.new(pairs, previous_token.line))
         end
 
         # fn

@@ -90,6 +90,25 @@ module AlexScript
           OpenSSL::HMAC.hexdigest('SHA1', klucz.to_s, wiadomosc.to_s)
         }
 
+        # ─── Memory-hard KDF / proof-of-work ────────────────
+
+        # Digest.scrypt(dane, sol, n, r, p) / (..., dlugosc) → hex
+        # n must be a power of two. Limits keep a single call bounded in time
+        # and memory (128 * r * n bytes; the defaults below allow up to 128 MiB).
+        methods['scrypt'] = lambda { |dane, sol, n, r, p, dlugosc = 32|
+          require 'openssl'
+          [n, r, p, dlugosc].each do |v|
+            raise 'Parametry scrypt muszą być liczbami całkowitymi' unless v.is_a?(Integer)
+          end
+          raise 'Parametr n musi być potęgą dwójki większą od 1' unless n > 1 && (n & (n - 1)).zero?
+          raise 'Parametr n może wynosić najwyżej 2^20' if n > (1 << 20)
+          raise 'Parametr r musi mieścić się w zakresie 1–32' unless (1..32).cover?(r)
+          raise 'Parametr p musi mieścić się w zakresie 1–16' unless (1..16).cover?(p)
+          raise 'Długość wyniku musi mieścić się w zakresie 1–64' unless (1..64).cover?(dlugosc)
+
+          OpenSSL::KDF.scrypt(dane.to_s, salt: sol.to_s, N: n, r: r, p: p, length: dlugosc).unpack1('H*')
+        }
+
         # ─── Comparison ─────────────────────────────────────
 
         # Digest.porownaj(hex1, hex2) → bool (constant-time comparison)

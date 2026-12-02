@@ -13,9 +13,12 @@ module AlexScript
         # ========================================================================
           
         def handle_throw_statement(node, env)
-          if node.expression.is_a?(AST::ClassInstantiation)
-            # rzuc BladTypu.nowy("message")
-            handle_exception_instantiation_throw(node.expression, env)
+          # `rzuc Klasa.nowy(...)` used to take a shortcut that built the
+          # instance without running its constructor, so custom exception fields
+          # (e.g. @kod) were lost. It now goes through ordinary instantiation,
+          # like `niech e = Klasa.nowy(...); rzuc e` always did.
+          if node.expression.is_a?(AST::ClassInstantiation) && !env.get_class(node.expression.class_name)
+            handle_exception_instantiation_throw(node.expression, env) # reports the unknown class
           elsif node.expression.is_a?(AST::Str)
             # rzuc "simple string message"
             # Use BladWykonania as default exception class

@@ -179,11 +179,12 @@ module AlexScript
         loop_env = env.new_env
 
         object_value.each do |key, value|
-          # always set key (it's required)
-          loop_env.set_var(@key_identifier.name, key, :type_string)
-
-          # setting value is optional
-          loop_env.set_var(@value_identifier.name, value[:value], value[:type]) if @value_identifier
+          # Loop variables are bound in the loop's own scope. They used to go
+          # through set_var, which walks up the scope chain and overwrote any
+          # outer variable with the same name — even the importing program's,
+          # from inside a module function.
+          loop_env.set_local_var(-@key_identifier.name, key, :type_string)
+          loop_env.set_local_var(-@value_identifier.name, value[:value], value[:type]) if @value_identifier
 
           interpreter.interpret!(@body_statement, loop_env)
         rescue Utils::BreakException
@@ -229,10 +230,11 @@ module AlexScript
 
         array_value.each do |element|
           # set values in env
+          # Bound in the loop's own scope (see ForInObjectStmt).
           if element.is_a?(Hash)
-            loop_env.set_var(@element_identifier.name, element[:value], element[:type])
+            loop_env.set_local_var(-@element_identifier.name, element[:value], element[:type])
           else
-            loop_env.set_var(@element_identifier.name, element, interpreter.get_type(element)) # TODO: FIX THIS MISSING get_type METHOD ASAP
+            loop_env.set_local_var(-@element_identifier.name, element, interpreter.get_type(element)) # TODO: FIX THIS MISSING get_type METHOD ASAP
           end
 
           interpreter.interpret!(@body_statement, loop_env)

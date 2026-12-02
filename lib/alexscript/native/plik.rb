@@ -109,6 +109,14 @@ module AlexScript
             true
           },
 
+          # flush() only empties Ruby's buffer; synchronizuj() also asks the OS
+          # to put the data on disk (fsync).
+          'synchronizuj' => ->(f) {
+            f.flush
+            f.fsync
+            true
+          },
+
           'flush' => ->(f) {
             f.flush
             true
@@ -190,6 +198,35 @@ module AlexScript
 
           'dopisz' => ->(sciezka, dane) {
             File.open(sciezka.to_s, 'a') { |f| f.write(dane.to_s) }
+          },
+
+          # ─── Durable writes (survive a crash or power loss) ──
+
+          # Write to a temporary file in the same directory, fsync it, rename
+          # it over the target and fsync the directory: readers see either the
+          # old or the new content, never a torn file.
+          'zapisz_atomowo' => ->(sciezka, dane) {
+            cel = sciezka.to_s
+            katalog = File.dirname(cel)
+            tymczasowy = File.join(katalog, ".#{File.basename(cel)}.tmp-#{Process.pid}-#{rand(1 << 32)}")
+            File.open(tymczasowy, 'wb') do |f|
+              f.write(dane.to_s)
+              f.flush
+              f.fsync
+            end
+            File.rename(tymczasowy, cel)
+            File.open(katalog) { |d| d.fsync rescue nil }
+            true
+          },
+
+          # Append and fsync before returning.
+          'dopisz_trwale' => ->(sciezka, dane) {
+            File.open(sciezka.to_s, 'ab') do |f|
+              f.write(dane.to_s)
+              f.flush
+              f.fsync
+            end
+            true
           },
 
           'zapisz_linie' => ->(sciezka, linie) {

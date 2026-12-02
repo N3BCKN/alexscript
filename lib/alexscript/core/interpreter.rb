@@ -13,8 +13,9 @@ module AlexScript
       # ClassInstantiation pushes current_file into the call stack tracker, etc.).
       attr_reader :import_manager, :current_file
 
-      def initialize
-        @import_manager = Utils::ImportManager.new
+      # Files loaded by an import share the importer's manager (one per run).
+      def initialize(import_manager = nil)
+        @import_manager = import_manager || Utils::ImportManager.new
         @current_file = 'main'
       end
 
@@ -228,7 +229,13 @@ module AlexScript
           # end of new code - proceed to standard function handling
           # if no class method was found
           unless class_method_called
-            var = env.get_var(node.name)
+            # The nearest binding of the name wins. Variables used to be looked
+            # up through the whole scope chain first, so a variable in the
+            # importing program shadowed a function defined next to the caller
+            # (e.g. a module calling its own `adres(...)` broke when the program
+            # had `niech adres = ...`).
+            rodzaj, znalezione = env.resolve_callable(node.name)
+            var = rodzaj == :zmienna ? znalezione : nil
 
             Utils.runtime_error("Niepoprawna wartosc funkcji dla #{node.name}", node.line) if var && !validate_function_value(var)
 
@@ -238,7 +245,7 @@ module AlexScript
               func_env = var[:value][:env]
             else
               # if not, just check for a regular function
-              func = env.get_func(node.name)
+              func = rodzaj == :funkcja ? znalezione : nil
               Utils.runtime_error("Funkcja #{node.name} nie zostala zadeklarowana w obecnym zakresie", node.line) unless func
               # fetch function declaration
               func_declr = func[0] # entire func declaration

@@ -266,6 +266,21 @@ module AlexScript
         end
       end
 
+      # Net::HTTP returns the body as raw bytes (ASCII-8BIT); string methods
+      # then fail on any non-ASCII text. Use the charset from Content-Type,
+      # falling back to UTF-8 when the bytes are valid UTF-8.
+      def self.decode_body(response)
+        body = (response.body || '').dup
+        charset = response['content-type'].to_s[/charset=["']?([\w-]+)/i, 1]
+        encoding = begin
+          charset ? Encoding.find(charset) : Encoding::UTF_8
+        rescue ArgumentError
+          Encoding::UTF_8
+        end
+        decoded = body.force_encoding(encoding)
+        decoded.valid_encoding? ? decoded : body.force_encoding(Encoding::BINARY)
+      end
+
       def self.build_response(response)
         resp_headers = {}
         response.each_header { |k, v| resp_headers[k] = v }
@@ -273,7 +288,7 @@ module AlexScript
         {
           'status' => status_code,
           'wiadomosc' => response.message || '',
-          'cialo' => response.body || '',
+          'cialo' => decode_body(response),
           'naglowki' => resp_headers,
           'czy_sukces' => status_code >= 200 && status_code < 300,
           'czy_przekierowanie' => status_code >= 300 && status_code < 400,

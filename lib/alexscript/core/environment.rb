@@ -295,6 +295,25 @@ module AlexScript
         @variables[key] = { value: value, type: type, constant: is_constant }
       end
 
+      # Lexical resolution of a call target: the nearest scope that binds the
+      # name wins, whether it binds a variable or a function. Within one scope
+      # a variable is checked first (as before). Returns [:zmienna, var],
+      # [:funkcja, func] or nil.
+      def resolve_callable(name)
+        key = -name
+        current = self
+        while current
+          value = current.variables[key]
+          return [:zmienna, value] if value
+          f = current.functions
+          if f && (func = f[key])
+            return [:funkcja, func]
+          end
+          current = current.parent
+        end
+        nil
+      end
+
       def get_func(name)
         key = -name
         current = self
