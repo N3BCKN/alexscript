@@ -21,7 +21,19 @@ module AlexScript
           # Binarna reprezentacja liczby (bez prefiksu "0b"), dla ujemnych z minusem
           register_method('binarnie', ->(num) { num.to_s(2) })
           # Szesnastkowa reprezentacja (bez prefiksu "0x"), lowercase
-          register_method('szesnastkowo', ->(num) { num.to_s(16) })
+          # szesnastkowo(szerokosc) pads with leading zeros to a fixed width and
+          # refuses numbers that do not fit — used for fixed-width binary formats.
+          register_method('szesnastkowo', lambda { |num, szerokosc = nil|
+            return num.to_s(16) if szerokosc.nil?
+
+            Utils.runtime_error('Szerokość musi być nieujemną liczbą całkowitą') unless szerokosc.is_a?(Integer) && szerokosc >= 0
+            Utils.runtime_error('szesnastkowo(szerokosc) wymaga liczby nieujemnej') if num.negative?
+
+            tekst = num.to_s(16)
+            Utils.runtime_error("Liczba #{num} nie mieści się w #{szerokosc} znakach szesnastkowych") if tekst.size > szerokosc
+
+            tekst.rjust(szerokosc, '0')
+          })
           # Osemkowa reprezentacja (bez prefiksu "0o")
           register_method('osemkowo', ->(num) { num.to_s(8) })
 

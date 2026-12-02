@@ -2,6 +2,7 @@ require_relative './token'
 require_relative './primitive_value'
 require_relative './repl'
 require_relative './errors'
+require_relative './magazyn_runtime'
 require_relative './import_manager'
 require_relative './context_tracker'
 require_relative './exceptions_translator'
@@ -11,5 +12,3 @@ require_relative './call_stack_tracker'
 require_relative './source_cache'
 require_relative './debugger'
 require_relative './native_class_registry.rb'
-
-

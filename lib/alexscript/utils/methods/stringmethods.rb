@@ -37,10 +37,36 @@ module AlexScript
             Utils::NativeClassRegistry.wrap_native_object('Dopasowanie', match)
           })
 
-          register_method('liczba', lambda { |str|
-            return [:type_null, Utils::NULL_VALUE] unless float?(str)
+          # liczba()      → float, or nic when the text is not a number
+          # liczba(baza)  → integer in base 2–36 (e.g. liczba(16) for hex), or nic
+          register_method('liczba', lambda { |str, baza = nil|
+            if baza.nil?
+              return [:type_null, Utils::NULL_VALUE] unless float?(str)
 
-            str.to_f
+              return str.to_f
+            end
+
+            unless baza.is_a?(Integer) && baza.between?(2, 36)
+              Utils.runtime_error('Podstawa liczby musi być liczbą całkowitą z zakresu 2–36')
+            end
+            cyfry = '0123456789abcdefghijklmnopqrstuvwxyz'[0, baza]
+            tekst = str.downcase
+            tekst = tekst[1..] if tekst.start_with?('-') && tekst.size > 1
+            return [:type_null, Utils::NULL_VALUE] if tekst.empty? || !tekst.each_char.all? { |c| cyfry.include?(c) }
+
+            str.to_i(baza)
+          })
+
+          # szesnastkowo() → the UTF-8 bytes of the text as lowercase hex
+          # (for binary formats that embed text, e.g. a coinbase message)
+          # dlg_bajtow() → length of the UTF-8 encoding in bytes (dlg() counts
+          # characters); needed e.g. for Content-Length
+          register_method('dlg_bajtow', lambda { |str|
+            str.bytesize
+          })
+
+          register_method('szesnastkowo', lambda { |str|
+            str.b.unpack1('H*')
           })
 
           register_method('indeks', lambda { |str, i|
